@@ -6,6 +6,8 @@ This is the official [BNB Chain MCP server](https://github.com/bnb-chain/bnbchai
 
 Live demo: https://bnb-nym.kubrai.xyz (press the button: a real BSC testnet query goes through Nym and you see the exit IP).
 
+Video (2 min, real recordings): https://youtu.be/fyTDacPqEcM
+
 ## The problem
 
 An agent that checks balances, reads contracts and sends transactions makes dozens of RPC calls per session. The RPC provider sees the IP of the machine running the agent next to every address it asks about. That ties every address it asks about to the person and the place behind that IP, even when the wallets were never used together on-chain.
