@@ -3,7 +3,7 @@ import { type IncomingMessage, type ServerResponse, createServer } from "node:ht
 import logger from "@/utils/logger"
 import { recordFlow } from "./flows"
 import { armBypassGuard, startBootstrapWatch } from "./guard"
-import { routedFetch, startTunnelInBackground } from "./tunnel"
+import { routedFetch, setRequestTimeout, startTunnelInBackground } from "./tunnel"
 
 // The agent's own model traffic (for example Claude Code to api.anthropic.com) is sent here
 // with ANTHROPIC_BASE_URL and forwarded through the same mixnet tunnel. Credentials pass through
@@ -41,6 +41,7 @@ const forward = async (req: IncomingMessage, res: ServerResponse) => {
 }
 
 export const startModelProxy = () => {
+  setRequestTimeout(180_000)
   startTunnelInBackground({ beforeConnect: startBootstrapWatch, afterConnect: armBypassGuard })
   createServer((req, res) => {
     forward(req, res).catch((error) => {

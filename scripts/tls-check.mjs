@@ -19,9 +19,12 @@ for (const [url, what, shouldWork] of cases) {
     const r = await Promise.race([mf(url), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout 120s")), 120000))])
     await r.text(); outcome = `connected (HTTP ${r.status})`
   } catch (e) { outcome = `refused: ${String(e.message).slice(0, 90)}` }
-  const ok = shouldWork ? outcome.startsWith("connected") : outcome.startsWith("refused") && !/timeout/.test(outcome)
+  // A timeout proves nothing about certificate checks: only an explicit certificate error counts as refused.
+  const certError = /invalid peer certificate|not valid for name|UnknownIssuer|expired/i.test(outcome)
+  const ok = shouldWork ? outcome.startsWith("connected") : outcome.startsWith("refused") && certError
   if (ok) pass++
-  console.log(`${ok ? "PASS" : "FAIL"}  ${what.padEnd(30)} ${outcome}  (${Math.round(performance.now() - s)} ms)`)
+  const verdict = ok ? "PASS" : /timed? ?out/i.test(outcome) ? "INCONCLUSIVE" : "FAIL"
+  console.log(`${verdict.padEnd(12)} ${what.padEnd(30)} ${outcome}  (${Math.round(performance.now() - s)} ms)`)
 }
 console.log(`${pass}/${cases.length} as expected`)
-process.exit(0)
+process.exit(pass === cases.length ? 0 : 1)

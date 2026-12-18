@@ -19,7 +19,7 @@ type Tunnel = Awaited<ReturnType<TunnelModule["getMixTunnel"]>>
 const PROBE_URL = process.env.BNBMIX_PROBE_URL || "https://api.ipify.org"
 const PROBE_TIMEOUT_MS = 20_000
 const SETUP_TIMEOUT_MS = 60_000
-const REQUEST_TIMEOUT_MS = 60_000
+let requestTimeoutMs = 60_000
 const HEALTH_INTERVAL_MS = Number(process.env.BNBMIX_HEALTH_INTERVAL_MS || 300_000)
 const MAX_ATTEMPTS = 3
 const READY_WAIT_MS = 180_000
@@ -167,6 +167,11 @@ export const getTunnelStatus = () => ({
 
 export const getExitIp = () => exitIp
 
+// Model calls carry large prompts and can take over a minute through the mixnet.
+export const setRequestTimeout = (ms: number) => {
+  requestTimeoutMs = ms
+}
+
 // Opens a fresh tunnel through another exit now (used by the health check, and by tests).
 export const replaceTunnel = (reason: string) => reconnect(reason)
 
@@ -180,7 +185,7 @@ export const routedFetch: typeof fetch = async (input, init) => {
   if (!current) throw new Error(`mixnet tunnel unavailable; refusing to send ${url.host} over clearnet`)
   const started = performance.now()
   try {
-    const res = await withTimeout(send(current.t, input, init), REQUEST_TIMEOUT_MS, `request to ${url.host}`)
+    const res = await withTimeout(send(current.t, input, init), requestTimeoutMs, `request to ${url.host}`)
     recordFlow({ host: url.host, route: "mixnet", ms: Math.round(performance.now() - started), ok: res.ok })
     return res
   } catch (error) {
