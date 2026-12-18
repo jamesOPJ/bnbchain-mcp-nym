@@ -1,0 +1,13 @@
+# Agent process audit — 2026-12-16T08:14:04Z (BASELINE: no proxies)
+connect() calls made by the Claude Code process (IPv4 and IPv6), grouped by destination:
+      1 sin6_port=htons(0), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2600:1901:0:9e23::"
+      3 sin6_port=htons(0), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2607:6bc0::10"
+      1 sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2600:1901:0:9e23::"
+     11 sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2607:6bc0::10"
+      3 sin_port=htons(0), sin_addr=inet_addr("160.79.104.10")
+      1 sin_port=htons(0), sin_addr=inet_addr("34.149.66.165")
+      5 sin_port=htons(443), sin_addr=inet_addr("160.79.104.10")
+      1 sin_port=htons(443), sin_addr=inet_addr("20.27.177.116")
+      7 sin_port=htons(53), sin_addr=inet_addr("127.0.0.53")
+Connections to anything other than localhost: 26
+Result: FAIL

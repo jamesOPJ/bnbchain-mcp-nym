@@ -29,6 +29,35 @@ An agent that checks balances, reads contracts and sends transactions makes doze
 | Bypass check | A direct HTTPS request made after start-up is destroyed by the guard: PASS. Run `scripts/bypass-check.ts`. |
 | Latency, at least three real flows | BSC testnet RPC, BSC mainnet RPC, Chainlink BNB/USD read, DappBay API: direct 10 to 330 ms; mixnet 1 to 15 s for the first request to a host, then about 0.7 to 3.6 s. |
 
+## Route the whole agent, not only its tools
+
+The tools are only half of an agent's traffic; the other half is its own model calls. `scripts/model-proxy.ts` covers that half for Claude Code:
+
+```bash
+node node_modules/tsx/dist/cli.mjs scripts/model-proxy.ts   # terminal 1: joins the mixnet
+bin/claude-over-nym.sh                                     # terminal 2: Claude Code, as usual
+```
+
+- Model calls (`/v1/messages`) are sent to the local proxy (`ANTHROPIC_BASE_URL`) and forwarded to `https://api.anthropic.com` through the same mixnet tunnel. Anthropic sees a Nym exit IP.
+- Everything else Claude Code tries to reach goes to a second local port (`HTTPS_PROXY`) that refuses it and logs only the host. In our sessions that was 2 to 6 auxiliary requests to `api.anthropic.com`; the agent kept working.
+- `scripts/agent-audit.sh` runs the agent under `strace` and lists every `connect()` it makes ([reports/agent-audit.txt](reports/agent-audit.txt)):
+
+| Run | Connections from the agent process to anything other than localhost | Result |
+|---|---|---|
+| With the proxies (a session using the BNB tools) | 0 (only 127.0.0.1:8645 and :8646) | PASS |
+| Baseline, no proxies (`AUDIT_BASELINE=1`) | 26 (Anthropic and other hosts, IPv4 and IPv6) | FAIL |
+
+The MCP servers the agent starts are detached from the trace at `execve`; this server is covered by its own bypass guard.
+
+### Is my API key or login safe going through Nym?
+
+Yes, as long as two things hold, and both are checked:
+
+- **TLS stays end to end.** The TLS session to `api.anthropic.com` (or any RPC) runs inside the tunnel, from this process to the destination. Nym nodes, including the exit, see the destination host and the traffic size, not the headers or the body. Plain `http://` is refused, so a key can never cross an exit unencrypted.
+- **Certificates are verified.** Otherwise a malicious exit could pretend to be Anthropic. `scripts/tls-check.mjs` connects through the mixnet to badssl.com test hosts: self-signed, expired, wrong-host and untrusted-root certificates are all refused, the valid control connects (5/5 as expected).
+
+Credentials pass through the local proxy in memory only; headers and bodies are never logged (only method, path, status and time).
+
 ## Why Nym, not a VPN or Tor
 
 - A VPN company sees both your IP and every request. In the mixnet, packets are mixed and delayed across independent nodes, so no single node knows both who you are and what you asked.
@@ -73,7 +102,9 @@ A Claude agent connected to this server, over Nym: checked the mixnet status, re
 - Greenfield storage tools are not registered in mixnet mode: the Greenfield SDK uses its own HTTP clients (cross-fetch, cosmjs) that cannot be routed through the mixnet yet, and the guard would cut them.
 - Your wallet address is still public on-chain. This hides who is asking, not what is on the chain.
 - Connecting to Nym itself is visible: your network can see that you use Nym (the two bootstrap hosts), not what you send.
-- Only this server's traffic goes through Nym. The agent's own connection to its model provider (for example Claude to Anthropic), other MCP servers and other apps on the machine are not routed; the model provider still sees the prompts, including the addresses you ask about. For whole-device routing, use NymVPN.
+- Without the model proxy, only this server's traffic goes through Nym: the agent's own connection to its model provider, other MCP servers and other apps on the machine are not routed. With it, Claude Code's model calls are routed too, but other MCP servers and other apps still are not. Either way the model provider sees the prompts, including the addresses you ask about: Nym hides who is asking, not what is asked. For whole-device routing, use NymVPN.
+- Model calls through the mixnet take 25 to 70 seconds per turn (Claude Code sends large prompts; the response is delivered when complete, not streamed), against a few seconds direct.
+- Claude Code's auxiliary requests that do not use the base URL are refused. If one of them is a login refresh, a long session may need a restart.
 - Transfer confirmation (preview, then confirm) is on by default. Turn it off only on testnet.
 
 ## How it is built
