@@ -25,7 +25,7 @@ An agent that checks balances, reads contracts and sends transactions makes doze
 | Part | Result |
 |---|---|
 | Each outbound flow, mixnet or clearnet | RPC, transaction broadcast and DappBay: mixnet. Nym directory and entry gateway: declared clearnet exceptions. Greenfield: switched off (see limits). MCP client to server: local stdio. |
-| Source IP seen by an echo service | Direct and mixnet IPs differ (the demo machine's own IP is withheld in published reports). |
+| Source IP seen by an echo service | On a GitHub-hosted runner ([run](https://github.com/jamesOPJ/bnbchain-mcp-nym/actions/runs/50317620179)): direct 3.42.157.x, AS16509 Amazon (US); through the mixnet 103.82.101.x, AS56630 Melbikomas (FR). Run it yourself: Actions → *Routing report (GitHub runner)* → Run workflow. (Reports produced on the demo machine withhold its own IP.) |
 | Bypass check | After start-up, a direct HTTPS request and a direct connection to an IP address are refused before they connect (a local listener sees 0 connections), and again after the exit is replaced: PASS, 5/5. Run `scripts/guard-check.ts`. |
 | Latency, at least three real flows | BSC testnet RPC, BSC mainnet RPC, Chainlink BNB/USD read, DappBay API: direct 10 to 330 ms; mixnet 1 to 15 s for the first request to a host, then about 0.7 to 3.6 s. |
 
