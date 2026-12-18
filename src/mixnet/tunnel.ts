@@ -94,6 +94,8 @@ export const getExitIp = () => exitIp
 export const routedFetch: typeof fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input.toString())
   if (!readyPromise) throw new Error(`mixnet not started; refusing to send ${url.host} over clearnet`)
+  // TLS runs end to end inside the tunnel, so exits see only the host; plain HTTP would be readable at the exit.
+  if (url.protocol !== "https:") throw new Error(`refusing plain ${url.protocol} request to ${url.host}: only https goes through the mixnet`)
   await withTimeout(readyPromise, READY_WAIT_MS, "waiting for the mixnet tunnel")
   const started = performance.now()
   try {
