@@ -1,10 +1,10 @@
 {
-  "name": "@bnb-chain/mcp",
+  "name": "bnbchain-mcp-nym",
   "version": "0.0.1",
-  "description": "A MCP server for BNB Chain that supports BSC, opBNB, Greenfield, and other popular EVM-compatible networks.",
+  "description": "The BNB Chain MCP server with every request sent through the Nym mixnet (fork of bnb-chain/bnbchain-mcp).",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bnb-chain/bnbchain-mcp.git"
+    "url": "git+https://github.com/jamesOPJ/bnbchain-mcp-nym.git"
   },
   "scripts": {
     "start": "node dist/index.js",
@@ -20,14 +20,11 @@
   },
   "main": "dist/index.js",
   "bin": {
-    "bnbchain-mcp": "./dist/index.js"
+    "bnb-nym-mcp": "./bin/bnb-nym-mcp.sh"
   },
   "files": [
     "dist"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "dependencies": {
     "@bnb-chain/greenfield-js-sdk": "^2.2.1",
     "@bnb-chain/reed-solomon": "^1.1.4",
@@ -53,5 +50,7 @@
   "license": "MIT",
   "trustedDependencies": [
     "@biomejs/biome"
-  ]
+  ],
+  "homepage": "https://bnb-nym.kubrai.xyz",
+  "private": true
 }
