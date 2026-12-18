@@ -1,360 +1,90 @@
-# BNBChain MCP (Model Context Protocol)
+# BNB Chain MCP over Nym
 
-A powerful toolkit for interacting with BNB Chain and other EVM-compatible networks through natural language processing and AI assistance.
+**Your AI agent uses BNB Chain. Your RPC provider never learns who it is.**
 
-<a href="https://glama.ai/mcp/servers/@bnb-chain/bnbchain-mcp">
-  <img width="380" height="200" src="https://glama.ai/mcp/servers/@bnb-chain/bnbchain-mcp/badge" alt="bnbchain-mcp MCP server" />
-</a>
+This is the official [BNB Chain MCP server](https://github.com/bnb-chain/bnbchain-mcp) (the tools Claude, Cursor and other agents use to read BSC and send transactions), with every request sent through the [Nym mixnet](https://nym.com), and a routing report that proves it.
 
-## Description
+Live demo: https://bnb-nym.kubrai.xyz (press the button: a real BSC testnet query goes through Nym and you see the exit IP).
 
-BNBChain MCP is a Model Context Protocol implementation that enables seamless interaction with blockchain networks through AI-powered interfaces. It provides a comprehensive set of tools and resources for blockchain development, smart contract interaction, and network management.
+## The problem
 
-## Core Modules
+An agent that checks balances, reads contracts and sends transactions makes dozens of RPC calls per session. The RPC provider sees the IP of the machine running the agent next to every address it asks about. That is enough to link a person's wallets to each other and to a location, even when the wallets were never used together on-chain.
 
-The project is organized into several core modules:
+## What this does
 
-- **Blocks**: Query and manage blockchain blocks
-- **Contracts**: Interact with smart contracts
-- **Network**: Network information and management
-- **NFT**: NFT (ERC721/ERC1155) operations
-- **Tokens**: Token (ERC20) operations
-- **Transactions**: Transaction management
-- **Wallet**: Wallet operations and management
-- **Common**: Shared utilities and types
-- **Greenfield**: Support file management operations on Greenfield network including, uploading, downloading, and managing files and buckets
-- Additional features coming soon (Greenfield, Swap, Bridge, etc.)
-- **Agents (ERC-8004)**: Register and resolve on-chain AI agent identities (ERC-8004 Trustless Agents) on BSC and BSC Testnet
-- **DappBay**: Read-only access to [DappBay](https://dappbay.bnbchain.org), the official BNB Chain dApp registry: check whether a website belongs to a listed dApp, look up official profiles, search and rank dApps
+1. **Joins the mixnet when the server starts** (20 to 30 seconds). If the first exit never answers (we saw this on about half of the starts), it opens a fresh tunnel through another exit, in the same process.
+2. **Sends every tool request through Nym.** EVM JSON-RPC (reads, `eth_sendRawTransaction`) and the DappBay API go through `mixFetch`. The provider sees a Nym exit IP.
+3. **Blocks anything that tries to go around it.** A guard watches every TCP socket the process opens. Hosts contacted while joining the mixnet (the Nym directory and the entry gateway) are declared clearnet exceptions; any other direct socket is destroyed before it connects.
+4. **Fails closed.** If no tunnel comes up, tool calls are refused; nothing is sent over clearnet instead.
+5. **Proves it.** The `get_mixnet_status` tool shows the exit IP, every host contacted and its route, and blocked connections. Each session writes a report when the agent disconnects.
 
-## Important Notes
+## Routing report
 
-**We do not recommend deploying this MCP Server on the public internet.** (1) The SSE endpoint has **no authentication**—anyone who can reach it can use the server. (2) There is **no centralized service** that custodies private keys or funds; keys and signing are the responsibility of the client. If you still need to deploy it publicly, add an **authentication layer** in front (e.g. API keys, JWT, or a reverse proxy with auth), or deploy a **keyless version** that only exposes read-only or non-sensitive tools.
+`scripts/routing-report.ts` produces the four parts the Nym track asks for. Latest run: [reports/](reports/).
 
-**Credentials:** Prefer setting `PRIVATE_KEY` in the MCP server environment. Do not pass the private key in tool parameters when avoidable, as it may be stored in conversation history, client logs, or request logs and lead to exposure.
+| Part | Result |
+|---|---|
+| Each outbound flow, mixnet or clearnet | RPC, transaction broadcast and DappBay: mixnet. Nym directory and entry gateway: declared clearnet exceptions. Greenfield: switched off (see limits). MCP client to server: local stdio. |
+| Source IP seen by an echo service | Direct and mixnet IPs differ (the demo machine's own IP is withheld in published reports). |
+| Bypass check | A direct HTTPS request made after start-up is destroyed by the guard: PASS. Run `scripts/bypass-check.ts`. |
+| Latency, at least three real flows | BSC testnet RPC, BSC mainnet RPC, Chainlink BNB/USD read, DappBay API: direct 10 to 330 ms; mixnet 1 to 15 s for the first request to a host, then about 0.7 to 3.6 s. |
 
-## Transfer and payment confirmation
+## Why Nym, not a VPN or Tor
 
-Transfer and payment tools (e.g. `transfer_native_token`, `transfer_erc20`, `approve_token_spending`, `transfer_nft`, `transfer_erc1155`, `gnfd_deposit_to_payment`, `gnfd_withdraw_from_payment`, `gnfd_create_payment_account`) use a **preview-then-confirm** flow by default so that no funds move until the user explicitly confirms.
+- A VPN company sees both your IP and every request. In the mixnet, packets are mixed and delayed across independent nodes, so no single node knows both who you are and what you asked.
+- Only the agent's server goes through Nym. Nothing to install system-wide, nothing else on the machine is affected.
+- It needs no account and no payment: Nym's SDK connects without credentials.
 
-- **Default behavior:** Calling a transfer or payment tool returns a **preview** (recipient, amount, network, etc.) and a short-lived **confirmToken**. No transaction is sent. To execute, call the **`confirm_transfer`** tool with that `confirmToken` and your `privateKey`. The token expires after 5 minutes.
-- **Skipping confirmation (per call):** Pass **`skipConfirmation: true`** in the tool arguments when the caller has already confirmed or when running in an automated script. The tool will then execute immediately and return the transaction result.
-- **Skipping confirmation (server-wide):** Set the environment variable **`BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION=true`** so that all transfer/payment tools execute immediately without returning a preview. Use this for headless or scripted environments where you do not need a confirmation step.
+## Install
 
-Example flow with confirmation:
+Needs Node.js 22.
 
-1. Call `transfer_native_token` with `toAddress`, `amount`, `network` (and optionally `privateKey`). Do **not** set `skipConfirmation`.
-2. The server returns `{ preview: { toAddress, amount, network }, confirmToken: "...", message: "..." }`.
-3. Review the preview, then call `confirm_transfer` with `confirmToken` and `privateKey` to execute the transfer.
+```bash
+git clone https://github.com/jamesOPJ/bnbchain-mcp-nym
+cd bnbchain-mcp-nym && npm install
 
-## Integration with Cursor
+# Claude Code
+claude mcp add bnb-nym -- node node_modules/tsx/dist/cli.mjs src/index.ts
+```
 
-To connect to the MCP server from Cursor:
-
-1. Open Cursor and go to Settings (gear icon in the top right)
-2. Click on "MCP" in the left sidebar
-3. Click "Add new global MCP server"
-4. Enter the following details:
-
-Default mode
+Claude Desktop / Cursor (`mcpServers`):
 
 ```json
 {
-  "mcpServers": {
-    "bnbchain-mcp": {
-      "command": "npx",
-      "args": ["-y", "@bnb-chain/mcp@latest"],
-      "env": {
-        "PRIVATE_KEY": "your_private_key_here. (optional)",
-        "BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION": "false"
-      }
-    }
+  "bnb-nym": {
+    "command": "node",
+    "args": ["/path/to/bnbchain-mcp-nym/node_modules/tsx/dist/cli.mjs", "/path/to/bnbchain-mcp-nym/src/index.ts"],
+    "env": { "PRIVATE_KEY": "only if you want write tools" }
   }
 }
 ```
 
-- **PRIVATE_KEY**: Optional. Prefer setting here instead of passing in tool parameters.
-- **BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION**: Optional. Set to `"true"` to make all transfer/payment tools execute immediately (no preview step). Default `"false"` uses the preview-then-confirm flow.
+Then ask your agent: "Check the mixnet status, then get the latest BSC block." Tool calls made in the first half minute wait for the tunnel.
 
-SSE mode
+To reproduce the report: `node node_modules/tsx/dist/cli.mjs scripts/routing-report.ts` (writes to `reports/`), and `node node_modules/tsx/dist/cli.mjs scripts/bypass-check.ts` (exit code 0 means PASS).
 
-```json
-{
-  "mcpServers": {
-    "bnbchain-mcp": {
-      "command": "npx",
-      "args": ["-y", "@bnb-chain/mcp@latest", "--sse"],
-      "env": {
-        "PRIVATE_KEY": "your_private_key_here. (optional)",
-        "BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION": "false"
-      }
-    }
-  }
-}
-```
+## Tested end to end
 
-## Integration with Claude Desktop
+A Claude agent connected to this server, over Nym: checked the mixnet status, read a BSC testnet balance, sent 0.001 tBNB (transaction `0x7f0cda9254cf798da4bbe92f2ff34f8cb2e75a3d3ac64b018df9ad5d2c200fc6` on BSC testnet) and summarised the routes. 10 RPC requests went through the mixnet, 0 direct connections were blocked, the only clearnet hosts were the two Nym bootstrap hosts.
 
-To connect to the MCP server from Claude Desktop:
+## Limits
 
-1. Open Claude Desktop and go to Settings
-2. Click on "Developer" in the left sidebar
-3. Click the "Edit Config" Button
-4. Add the following configuration to the `claude_desktop_config.json` file:
+- The first request to each host takes 7 to 15 seconds; after that about 1 second. Not suited to latency-sensitive trading.
+- Greenfield storage tools are not registered in mixnet mode: the Greenfield SDK uses its own HTTP clients (cross-fetch, cosmjs) that cannot be routed through the mixnet yet, and the guard would cut them.
+- Your wallet address is still public on-chain. This hides who is asking, not what is on the chain.
+- Connecting to Nym itself is visible: your network can see that you use Nym (the two bootstrap hosts), not what you send.
+- Transfer confirmation (preview, then confirm) is on by default. Turn it off only on testnet.
 
-```json
-{
-  "mcpServers": {
-    "bnbchain-mcp": {
-      "command": "npx",
-      "args": ["-y", "@bnb-chain/mcp@latest"],
-      "env": {
-        "PRIVATE_KEY": "your_private_key_here",
-        "BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION": "false"
-      }
-    }
-  }
-}
-```
+## How it is built
 
-Optional env: `BNBCHAIN_MCP_SKIP_TRANSFER_CONFIRMATION=true` to execute transfers immediately without preview/confirm.
+| File | Role |
+|---|---|
+| `src/mixnet/tunnel.ts` | Opens the tunnel, proves the exit with a probe request, retries with a fresh WASM module and client identity, fail-closed `routedFetch` |
+| `src/mixnet/guard.ts` | Bypass guard on `diagnostics_channel` `net.client.socket`, decided after DNS lookup |
+| `src/mixnet/tools.ts` | `get_mixnet_status` tool |
+| `src/mixnet/report.ts`, `flows.ts` | Per-session flow log and report |
+| `src/evm/services/clients.ts`, `src/dappbay/client.ts` | viem and DappBay use the mixnet fetch |
+| `scripts/routing-report.ts`, `scripts/bypass-check.ts` | Report and bypass proof |
+| `site/` | The live demo |
 
-5. Save the file and restart Claude Desktop
-
-Once connected, you can use all the MCP prompts and tools directly in your Claude Desktop conversations. For example:
-
-- "Analyze this address: 0x123..."
-- "Explain the EVM concept of gas"
-- "Check the latest block on BSC"
-
-## Integration with Other Clients
-
-If you want to integrate BNBChain MCP into your own client, please check out the [examples](./examples) directory for more detailed information and reference implementations.
-
-The examples demonstrate:
-
-- How to set up the MCP client
-- Authentication and configuration
-- Making API calls to interact with blockchain networks
-- Handling responses and errors
-- Best practices for integration
-
-## Local Development
-
-### Prerequisites
-
-- [bun](http://bun.sh/) v1.2.10 or higher
-- [Node.js](https://nodejs.org/en/download) v17 or higher
-
-### Quick Start
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/bnb-chain/bnbchain-mcp.git
-cd bnbchain-mcp
-```
-
-2. Set up environment variables:
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` file with your configuration:
-
-- `PRIVATE_KEY`: Your wallet private key (required for transaction operations)
-- `LOG_LEVEL`: Set logging level (DEBUG, INFO, WARN, ERROR)
-- `PORT`: Server port number (default: 3001)
-
-3. Install dependencies and start development server:
-
-```bash
-# Install project dependencies
-bun install
-
-# Start the development server
-bun dev:sse
-```
-
-### Testing with MCP Clients
-
-Configure the local server in your MCP clients using this template:
-
-```json
-{
-  "mcpServers": {
-    "bnbchain-mcp": {
-      "url": "http://localhost:3001/sse",
-      "env": {
-        "PRIVATE_KEY": "your_private_key_here"
-      }
-    }
-  }
-}
-```
-
-### Testing with Web UI
-
-We use [`@modelcontextprotocol/inspector`](https://github.com/modelcontextprotocol/inspector) for testing. Launch the test UI:
-
-```bash
-bun run test
-```
-
-### Available Scripts
-
-- `bun dev:sse`: Start development server with hot reload
-- `bun build`: Build the project
-- `bun test`: Run test suite
-
-## Available Prompts and Tools
-
-### Prompts
-
-| Name                   | Description                                                         |
-| ---------------------- | ------------------------------------------------------------------- |
-| analyze_block          | Analyze a block and provide detailed information about its contents |
-| analyze_transaction    | Analyze a specific transaction                                      |
-| analyze_address        | Analyze an EVM address                                              |
-| interact_with_contract | Get guidance on interacting with a smart contract                   |
-| explain_evm_concept    | Get an explanation of an EVM concept                                |
-| compare_networks       | Compare different EVM-compatible networks                           |
-| analyze_token                         | Analyze an ERC20 or NFT token                                       |
-| how_to_register_mcp_as_erc8004_agent  | Get guidance on registering an MCP server as an ERC-8004 agent       |
-
-### Tools
-
-| Name                         | Description                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| get_block_by_hash            | Get a block by hash                                                          |
-| get_block_by_number          | Get a block by number                                                        |
-| get_latest_block             | Get the latest block                                                         |
-| get_transaction              | Get detailed information about a specific transaction by its hash            |
-| get_transaction_receipt      | Get a transaction receipt by its hash                                        |
-| estimate_gas                 | Estimate the gas cost for a transaction                                      |
-| transfer_native_token        | Transfer native tokens (BNB, ETH, MATIC, etc.) to an address                 |
-| approve_token_spending       | Approve another address to spend your ERC20 tokens                           |
-| transfer_nft                 | Transfer an NFT (ERC721 token) from one address to another                   |
-| transfer_erc1155             | Transfer ERC1155 tokens to another address                                   |
-| transfer_erc20               | Transfer ERC20 tokens to an address                                          |
-| get_address_from_private_key | Get the EVM address derived from a private key                               |
-| get_chain_info               | Get chain information for a specific network                                 |
-| get_supported_networks       | Get list of supported networks                                               |
-| resolve_ens                  | Resolve an ENS name to an EVM address                                        |
-| is_contract                  | Check if an address is a smart contract or an externally owned account (EOA) |
-| read_contract                | Read data from a smart contract by calling a view/pure function              |
-| write_contract               | Write data to a smart contract by calling a state-changing function          |
-| get_erc20_token_info         | Get ERC20 token information                                                  |
-| get_native_balance           | Get native token balance for an address                                      |
-| get_erc20_balance            | Get ERC20 token balance for an address                                       |
-| get_nft_info                 | Get detailed information about a specific NFT                                |
-| check_nft_ownership          | Check if an address owns a specific NFT                                      |
-| get_erc1155_token_metadata   | Get the metadata for an ERC1155 token                                        |
-| get_nft_balance              | Get the total number of NFTs owned by an address from a specific collection  |
-| get_erc1155_balance          | Get the balance of a specific ERC1155 token ID owned by an address           |
-
-### ERC-8004 Agent tools
-
-Register and resolve AI agents on the [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) Identity Registry (Trustless Agents). Supported networks: BSC (56), BSC Testnet (97), Ethereum, Base, Polygon, and their testnets where the [official registry](https://github.com/erc-8004/erc-8004-contracts) is deployed. The `agentURI` should point to a JSON metadata file following the [Agent Metadata Profile](https://best-practices.8004scan.io/docs/01-agent-metadata-standard.html) (name, description, image, and `services` such as MCP endpoint).
-
-| Name                    | Description                                                                 |
-| ----------------------- | --------------------------------------------------------------------------- |
-| register_erc8004_agent  | Register an agent on the ERC-8004 Identity Registry; returns agent ID    |
-| set_erc8004_agent_uri   | Update the metadata URI for an existing ERC-8004 agent (owner only)        |
-| get_erc8004_agent       | Get agent info (owner and tokenURI) from the Identity Registry              |
-| get_erc8004_agent_wallet| Get the verified payment wallet for an agent (for x402 / payments)           |
-
-### Greenfield tools
-
-| Name                          | Description                                         |
-| ----------------------------- | --------------------------------------------------- |
-| gnfd_get_bucket_info          | Get detailed information about a specific bucket    |
-| gnfd_list_buckets             | List all buckets owned by an address                |
-| gnfd_create_bucket            | Create a new bucket                                 |
-| gnfd_delete_bucket            | Delete a bucket                                     |
-| gnfd_get_object_info          | Get detailed information about a specific object    |
-| gnfd_list_objects             | List all objects in a bucket                        |
-| gnfd_upload_object            | Upload an object to a bucket                        |
-| gnfd_download_object          | Download an object from a bucket                    |
-| gnfd_delete_object            | Delete an object from a bucket                      |
-| gnfd_create_folder            | Create a folder in a bucket                         |
-| gnfd_get_account_balance      | Get the balance for an account                      |
-| gnfd_deposit_to_payment       | Deposit funds into a payment account                |
-| gnfd_withdraw_from_payment    | Withdraw funds from a payment account               |
-| gnfd_disable_refund           | Disable refund for a payment account (IRREVERSIBLE) |
-| gnfd_get_payment_accounts     | List all payment accounts owned by an address       |
-| gnfd_get_payment_account_info | Get detailed information about a payment account    |
-| gnfd_create_payment           | Create a new payment account                        |
-| gnfd_get_payment_balance      | Get payment account balance                         |
-
-### DappBay tools
-
-Read-only tools backed by [DappBay](https://dappbay.bnbchain.org), the official dApp registry maintained by BNB Chain. No API key or private key is needed. Every successful response carries `meta.source` and `meta.coverage`: listed dApps and websites are verified by DappBay, but the registry is not exhaustive, so "not listed" never means "unofficial" or "unsafe". Contract addresses are not exposed.
-
-| Name | Description |
-| --- | --- |
-| `resolve_dapp` | Check whether a website belongs to a listed dApp (`listed`, `red_alarm`, `not_in_listed_records`, `not_listed`) |
-| `get_dapp` | Get a dApp's official profile: website, socials, category, chains, Red Alarm status and weekly metrics |
-| `search_dapps` | Search listed dApps by name or slug keyword, category or chain |
-| `top_dapps` | Rank dApps by users, TVL or transactions over a daily, weekly or monthly window |
-
-`resolve_dapp` statuses:
-
-- `listed`: the domain matches a listed dApp. A `warning` is added when the dApp is inactive, because its domain may have changed owner.
-- `red_alarm`: the domain matches a dApp flagged by BNB Chain Red Alarm; `red_alarm.reason` explains why.
-- `not_in_listed_records`: the domain is not listed but looks similar to the dApps in `similar_listed`. It may be a phishing site or a domain DappBay has not recorded yet.
-- `not_listed`: no record. This is not a judgment either way.
-
-Red Alarm fields: `risk_level` is the lowercase stored level (`no_risk`, `some`, `unknown`, `low`, `medium`, `high`, or `null`); `reason` is the human-readable explanation; `marked_at` is when it was flagged. For example, `RISK_LEVEL_MEDIUM` becomes `medium`. These values preserve the stored enum, not the website display-label mapping.
-
-Freshness fields: `profile_updated_at` is when the dApp listing was last edited; `metrics_as_of` is the date of the users/TVL/transactions statistics.
-
-Inputs and pagination:
-
-- `resolve_dapp`: `url` is required, trimmed, 1-2048 characters. Use HTTP/HTTPS or a bare domain; other schemes and contract addresses are rejected by the API.
-- `get_dapp`: `idOrUniqName` is a required string of 1-255 characters. Numeric strings are IDs; other strings are slugs. A missing record returns `data: null` and `meta.empty: true`.
-- `search_dapps`: optional `q` (trimmed, up to 100 characters; matches name or slug), `category`, `chain`, `page` (1-50, default 1), and `pageSize` (1-20, default 10). `meta.pagination` contains `page`, `page_size`, `total_count`, and `has_more`; continue only while `has_more` is true. Archives are excluded before pagination. An out-of-range result page is distinguished from an unlisted project.
-- `top_dapps`: required `metric` (`users`, `tvl`, `txns`); optional `granularity` (`daily`, `weekly`, `monthly`, default `weekly`), `category`, `chain`, and `pageSize` (1-20, default 10). Values, `metrics.chain`, and `metrics_as_of` come from the same selected statistics row, including when no chain filter is provided; values are not a cross-chain sum.
-- Categories use the same canonical values for inputs and outputs: `DeFi`, `Games`, `NFTs`, `Social`, `AI`, `DePIN`, `Infra-and-Tools`, `RWA`, `Other` (unrecognized stored categories are returned as `null`). Chain filters are `bsc`, `opbnb`, `greenfield`.
-
-Successful results are JSON text containing `{ data, meta }`. Schema validation failures use the MCP `-32602` protocol error; upstream HTTP/network failures return `isError: true` with readable text. The 8-second HTTP deadline covers the response body as well as headers. The response-level `meta.metrics_as_of` is the newest timestamp among returned items; use each item's timestamp for its own metrics.
-
-Set `DAPPBAY_API_BASE` to point the tools at another DappBay API (defaults to `https://dappbay.bnbchain.org/api/v1`).
-
-## Supported Networks
-
-Supports BSC, opBNB, Greenfield, Ethereum, and other major EVM-compatible networks. For more details, see [`src/evm/chains.ts`](src/evm/chains.ts).
-
-**ERC-8004 agent registration** is available on chains where the official registry is deployed: BSC (56), BSC Testnet (97), Ethereum (1), Sepolia (11155111), Base (8453), Base Sepolia (84532), Polygon (137), Polygon Amoy (80002), Arbitrum (42161), Arbitrum Sepolia (421614). Private key is used only to sign the registration or update transaction and is not stored or logged.
-
-## Publishing
-
-Run the **Release and Publish** GitHub Actions workflow manually on `main`. Semantic-release determines the next version from commit messages, then publishes the npm package and GitHub release.
-
-The `@bnb-chain/mcp` package must have an npm trusted publisher configured for GitHub Actions: organization `bnb-chain`, repository `bnbchain-mcp`, workflow filename `release.yml`, no environment name, and direct `npm publish` allowed. The workflow uses OIDC with `id-token: write`; no `NPM_TOKEN` is required. Keep `package.json`'s `repository.url` aligned with this repository. See the [npm trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/).
-
-## Contributing
-
-We welcome contributions to BNBChain MCP! Here's how you can help:
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to your branch
-5. Create a Pull Request
-
-Please ensure your code follows our coding standards and includes appropriate tests.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## References and Acknowledgments
-
-This project is built upon and inspired by the following open-source projects:
-
-- [TermiX-official/bsc-mcp](https://github.com/TermiX-official/bsc-mcp) - Original BSC MCP implementation
-- [mcpdotdirect/evm-mcp-server](https://github.com/mcpdotdirect/evm-mcp-server) - EVM-compatible MCP server implementation
-
-We extend our gratitude to the original authors for their contributions to the blockchain ecosystem.
+Built for the BNB Privacy Hackathon (Nym track). Fork of [bnb-chain/bnbchain-mcp](https://github.com/bnb-chain/bnbchain-mcp) (MIT); the original README is in [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).

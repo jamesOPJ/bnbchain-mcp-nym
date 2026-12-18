@@ -56,6 +56,8 @@ const directGet = (url: string) =>
   })
 
 const mask = (ip: string) => ip.replace(/\.\d+$/, ".x")
+// Published reports withhold the machine's own address; the comparison result is still shown.
+const showDirectIp = (ip: string) => (process.env.REPORT_WITHHOLD_DIRECT_IP ? "withheld (the machine running this report)" : mask(ip))
 
 const main = async () => {
   const directFetch = globalThis.fetch
@@ -91,7 +93,7 @@ const main = async () => {
     "## 2. Source IP seen by an echo service",
     "| Path | IP seen by api.ipify.org |",
     "|---|---|",
-    `| Direct | ${mask(directIp)} |`,
+    `| Direct | ${showDirectIp(directIp)} |`,
     `| Through the mixnet | ${mask(mixIp)} |`,
     `| Different? | ${directIp !== mixIp ? "yes" : "NO"} |`,
     "",

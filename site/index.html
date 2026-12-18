@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BNB Chain MCP over Nym</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="The official BNB Chain MCP server for AI agents, with every request sent through the Nym mixnet, and a routing report that proves it.">
+<style>
+  :root { --bg: #f7f6f2; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1d8; --accent: #2f6f5e; --warn: #9a5b13; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 24px 0 12px; }
+  header p { font-size: 19px; color: var(--muted); margin: 0 0 20px; max-width: 720px; }
+  .tag { display: inline-block; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .cta a { display: inline-block; margin: 0 10px 10px 0; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+  .cta .primary { background: var(--accent); color: #fff; }
+  .cta .secondary { border: 1px solid var(--line); color: var(--ink); background: var(--card); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin: 22px 0; }
+  h2 { font-size: 22px; margin: 0 0 12px; }
+  h3 { font-size: 17px; margin: 18px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .stat { flex: 1 1 180px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--muted); font-size: 14px; }
+  button { font: inherit; font-weight: 600; padding: 11px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  #tryOut { margin-top: 12px; min-height: 24px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .wrap { overflow-x: auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
+  pre { background: #1f2420; color: #e9efe9; padding: 14px; border-radius: 8px; overflow-x: auto; }
+  ol, ul { padding-left: 20px; }
+  li { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .route-mixnet { color: var(--accent); font-weight: 600; }
+  .route-clearnet-allowed { color: var(--warn); }
+  .route-clearnet-blocked { color: #a12a2a; font-weight: 600; }
+  footer { color: var(--muted); font-size: 14px; text-align: center; margin-top: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">BNB Chain · Nym mixnet · MCP</span>
+    <h1>Your AI agent uses BNB Chain. Your RPC provider never learns who it is.</h1>
+    <p>The official BNB Chain MCP server, with every request sent through the Nym mixnet, and a routing report that proves it.</p>
+    <div class="cta">
+      <a class="primary" href="#live">Try it live</a>
+      <a class="secondary" href="#install">Install</a>
+      <a class="secondary" href="#report">Routing report</a>
+    </div>
+  </header>
+
+  <section id="live">
+    <h2>Live: a query through the mixnet</h2>
+    <p class="muted">This page talks to a copy of the server running read-only (no wallet). The button sends a real BSC testnet request through Nym.</p>
+    <div class="row">
+      <div class="stat"><span>Tunnel</span><b id="tunnelState">…</b></div>
+      <div class="stat"><span>Exit IP the RPC provider sees</span><b id="exitIp">…</b></div>
+      <div class="stat"><span>Direct connections blocked</span><b id="blocked">…</b></div>
+    </div>
+    <p style="margin-top:16px"><button id="tryBtn">Send a BSC testnet query through Nym</button></p>
+    <div id="tryOut" class="muted"></div>
+    <h3>Every host this server has contacted</h3>
+    <div class="wrap"><table><thead><tr><th>Host</th><th>Route</th><th>Requests</th><th>Median ms</th></tr></thead><tbody id="flows"><tr><td colspan="4" class="muted">loading…</td></tr></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Joins the mixnet at start-up</b> (20–30 s). If the first exit never answers, it opens a fresh tunnel through another one.</li>
+      <li><b>Sends every tool request through Nym.</b> BSC RPC calls, transaction broadcasts and the DappBay API leave from a Nym exit, so the provider sees the exit's IP, not yours.</li>
+      <li><b>Blocks anything that tries to go around it.</b> A guard destroys any direct connection, and each session ends with a routing report.</li>
+    </ol>
+  </section>
+
+  <section id="report">
+    <h2>Routing report (latest run)</h2>
+    <!--REPORT-->
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>Needs Node.js 22. Your agent starts the server; it joins the mixnet by itself.</p>
+    <pre>git clone https://github.com/jamesOPJ/bnbchain-mcp-nym
+cd bnbchain-mcp-nym &amp;&amp; npm install
+claude mcp add bnb-nym -- node node_modules/tsx/dist/cli.mjs src/index.ts</pre>
+    <p class="muted">Then ask your agent: “Check the mixnet status, then get the latest BSC block.” Call <code>get_mixnet_status</code> any time to see every host and its route.</p>
+  </section>
+
+  <section>
+    <h2>Why Nym, not a VPN</h2>
+    <ul>
+      <li>A VPN company sees your traffic and your IP. In the mixnet, no single node knows both who you are and what you asked.</li>
+      <li>Only the agent's server goes through Nym. Nothing to install system-wide.</li>
+      <li>It fails closed: no tunnel, no request.</li>
+    </ul>
+    <h3>Limits</h3>
+    <ul>
+      <li>The first request to each host takes 7–15 s; after that about 1 s.</li>
+      <li>Greenfield storage tools are switched off: their SDK has its own network client that cannot be routed yet.</li>
+      <li>Your wallet address is still public on-chain. This hides who is asking, not what is on the chain.</li>
+    </ul>
+  </section>
+
+  <footer>Built for the BNB Privacy Hackathon (Nym track). A fork of the MIT-licensed bnb-chain/bnbchain-mcp.</footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+const routeLabel = { mixnet: "mixnet", "clearnet-allowed": "clearnet (Nym bootstrap)", "clearnet-blocked": "blocked" }
+async function refresh() {
+  try {
+    const r = await fetch("/api/status")
+    const s = await r.json()
+    if (!r.ok) throw new Error(s.error || r.status)
+    $("tunnelState").textContent = s.tunnel.state === "ready" ? "ready" : "connecting…"
+    $("exitIp").textContent = s.tunnel.exitIp || "—"
+    $("blocked").textContent = s.blockedDirectConnections
+    $("flows").innerHTML = s.flows.length ? s.flows.map((f) => `<tr><td>${esc(f.host)}</td><td class="route-${esc(f.route)}">${esc(routeLabel[f.route] || f.route)}</td><td>${f.requests}</td><td>${f.medianMs ?? "—"}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">No requests yet. Press the button.</td></tr>`
+  } catch (e) {
+    $("tunnelState").textContent = "starting…"
+  }
+}
+$("tryBtn").addEventListener("click", async () => {
+  const btn = $("tryBtn")
+  btn.disabled = true
+  $("tryOut").textContent = "Sending through the mixnet… (the first request can take 10–60 s)"
+  try {
+    const r = await fetch("/api/try", { method: "POST" })
+    const d = await r.json()
+    if (r.status === 429) $("tryOut").textContent = `Someone just ran a query. Try again in ${Math.ceil(d.retryAfterMs / 1000)} s.`
+    else if (!r.ok) $("tryOut").textContent = `Failed: ${d.error}`
+    else $("tryOut").innerHTML = `BSC testnet block <b>${esc(d.blockNumber)}</b> in <b>${d.ms} ms</b>, sent from Nym exit <b>${esc(d.exitIp)}</b>.`
+  } catch (e) {
+    $("tryOut").textContent = "Failed: " + e.message
+  } finally {
+    btn.disabled = false
+    refresh()
+  }
+})
+refresh()
+setInterval(refresh, 10000)
+</script>
+</body>
+</html>
