@@ -1,0 +1,37 @@
+# Runs the routing report and the bypass checks on a GitHub-hosted runner, so the "with and without
+# the mixnet" IP comparison can be shown in full (the runner's own IP is GitHub's, not a private machine).
+name: Routing report (GitHub runner)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Routing report (direct baseline first, then through Nym)
+        run: node node_modules/tsx/dist/cli.mjs scripts/routing-report.ts
+        env:
+          REPORT_OUT: ci-report
+          SAMPLES: "3"
+      - name: Bypass checks (hostname, IP literal, after a tunnel is replaced)
+        run: |
+          status=0
+          node node_modules/tsx/dist/cli.mjs scripts/guard-check.ts > ci-report/guard-check.log 2>&1 || status=$?
+          grep -E '^(PASS|FAIL|Result)' ci-report/guard-check.log | tee ci-report/guard-check.txt
+          exit $status
+      - name: Publish the report on this run's page
+        if: always()
+        run: |
+          cat ci-report/*.md >> "$GITHUB_STEP_SUMMARY" || true
+          { echo; echo '## Bypass checks'; echo '```'; cat ci-report/guard-check.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routing-report
+          path: ci-report

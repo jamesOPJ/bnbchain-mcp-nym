@@ -30,6 +30,17 @@ const FLOWS = [
   { name: "DappBay API dapp search", url: "https://dappbay.bnbchain.org/api/v1/dapps?keyword=pancake&pageSize=1", init: {} }
 ]
 const ECHO_URL = "https://api.ipify.org"
+// A second echo service that also says who owns the address (network and country).
+const OWNER_URL = "https://ipinfo.io/json"
+
+const ownerOf = async (doFetch: typeof fetch) => {
+  try {
+    const j = (await (await doFetch(OWNER_URL, { headers: { accept: "application/json" } })).json()) as { org?: string; country?: string }
+    return `${j.org || "unknown network"}, ${j.country || "??"}`
+  } catch {
+    return "lookup failed"
+  }
+}
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 
@@ -62,6 +73,7 @@ const showDirectIp = (ip: string) => (process.env.REPORT_WITHHOLD_DIRECT_IP ? "w
 const main = async () => {
   const directFetch = globalThis.fetch
   const directIp = (await (await directFetch(ECHO_URL)).text()).trim()
+  const directOwner = await ownerOf(directFetch)
   const direct = []
   for (const f of FLOWS) direct.push(await timeRequests(directFetch, f.url, f.init))
 
@@ -69,6 +81,7 @@ const main = async () => {
   await startMixnet().catch(() => undefined)
   const tunnelMs = Math.round(performance.now() - tunnelStarted)
   const mixIp = (await (await appFetch(ECHO_URL)).text()).trim()
+  const mixOwner = await ownerOf(appFetch)
   const mixnet = []
   for (const f of FLOWS) mixnet.push(await timeRequests(appFetch, f.url, f.init))
 
@@ -91,11 +104,11 @@ const main = async () => {
     "| Baseline measurements in this report | clearnet, before the tunnel starts | needed for the with/without comparison only |",
     "",
     "## 2. Source IP seen by an echo service",
-    "| Path | IP seen by api.ipify.org |",
-    "|---|---|",
-    `| Direct | ${showDirectIp(directIp)} |`,
-    `| Through the mixnet | ${mask(mixIp)} |`,
-    `| Different? | ${directIp !== mixIp ? "yes" : "NO"} |`,
+    "| Path | IP seen by api.ipify.org | Owner seen by ipinfo.io |",
+    "|---|---|---|",
+    `| Direct | ${showDirectIp(directIp)} | ${process.env.REPORT_WITHHOLD_DIRECT_IP ? "withheld" : directOwner} |`,
+    `| Through the mixnet | ${mask(mixIp)} | ${mixOwner} |`,
+    `| Different? | ${directIp !== mixIp ? "yes" : "NO"} | |`,
     "",
     "## 3. Bypass check",
     `After start-up a direct HTTPS request was attempted: ${bypassAttempt}.`,
