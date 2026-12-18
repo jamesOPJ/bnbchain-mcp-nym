@@ -70,6 +70,8 @@ const getStatus = async () => {
 
 let lastTry = 0
 let tryInFlight = false
+let consecutiveFailures = 0
+const MAX_CONSECUTIVE_FAILURES = 2
 const tryQuery = async () => {
   const wait = lastTry + TRY_MIN_INTERVAL_MS - Date.now()
   if (tryInFlight || wait > 0) return { status: 429, body: { error: "busy", retryAfterMs: Math.max(wait, 2000) } }
@@ -77,7 +79,19 @@ const tryQuery = async () => {
   lastTry = Date.now()
   const started = performance.now()
   try {
-    const r = await callJson("get_chain_info", { network: "bsc-testnet" })
+    let r
+    try {
+      r = await callJson("get_chain_info", { network: "bsc-testnet" })
+      consecutiveFailures = 0
+    } catch (error) {
+      // A long-running tunnel can lose its exit; start a fresh MCP server (and tunnel) after repeated failures.
+      if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && client) {
+        log(`${consecutiveFailures} failed queries in a row; restarting the MCP server for a fresh tunnel`)
+        consecutiveFailures = 0
+        client.close().catch(() => undefined)
+      }
+      throw error
+    }
     const ms = Math.round(performance.now() - started)
     statusCache.at = 0
     const s = await getStatus()
