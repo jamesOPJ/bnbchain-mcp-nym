@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp"
 
+import { startMixnet } from "./mixnet"
 import { startSSEServer } from "./server/sse"
 import { startStdioServer } from "./server/stdio"
 import logger from "./utils/logger"
@@ -9,6 +10,7 @@ const args = process.argv.slice(2)
 const sseMode = args.includes("--sse") || args.includes("-s")
 
 async function main() {
+  await startMixnet()
   let server: McpServer | undefined
   if (sseMode) {
     server = await startSSEServer()
