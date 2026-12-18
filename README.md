@@ -73,6 +73,7 @@ A Claude agent connected to this server, over Nym: checked the mixnet status, re
 - Greenfield storage tools are not registered in mixnet mode: the Greenfield SDK uses its own HTTP clients (cross-fetch, cosmjs) that cannot be routed through the mixnet yet, and the guard would cut them.
 - Your wallet address is still public on-chain. This hides who is asking, not what is on the chain.
 - Connecting to Nym itself is visible: your network can see that you use Nym (the two bootstrap hosts), not what you send.
+- Only this server's traffic goes through Nym. The agent's own connection to its model provider (for example Claude to Anthropic), other MCP servers and other apps on the machine are not routed; the model provider still sees the prompts, including the addresses you ask about. For whole-device routing, use NymVPN.
 - Transfer confirmation (preview, then confirm) is on by default. Turn it off only on testnet.
 
 ## How it is built
