@@ -8,13 +8,13 @@ Live demo: https://bnb-nym.kubrai.xyz (press the button: a real BSC testnet quer
 
 ## The problem
 
-An agent that checks balances, reads contracts and sends transactions makes dozens of RPC calls per session. The RPC provider sees the IP of the machine running the agent next to every address it asks about. That is enough to link a person's wallets to each other and to a location, even when the wallets were never used together on-chain.
+An agent that checks balances, reads contracts and sends transactions makes dozens of RPC calls per session. The RPC provider sees the IP of the machine running the agent next to every address it asks about. That ties every address it asks about to the person and the place behind that IP, even when the wallets were never used together on-chain.
 
 ## What this does
 
-1. **Joins the mixnet when the server starts** (20 to 30 seconds). If the first exit never answers (we saw this on about half of the starts), it opens a fresh tunnel through another exit, in the same process.
+1. **Joins the mixnet when the server starts** (20 to 30 seconds). If the first exit never answers (we saw this on about half of the starts), it opens a fresh tunnel through another exit, in the same process. It then checks the exit every few minutes and replaces one that stops answering.
 2. **Sends every tool request through Nym.** EVM JSON-RPC (reads, `eth_sendRawTransaction`) and the DappBay API go through `mixFetch`. The provider sees a Nym exit IP.
-3. **Blocks anything that tries to go around it.** A guard watches every TCP socket the process opens. Hosts contacted while joining the mixnet (the Nym directory and the entry gateway) are declared clearnet exceptions; any other direct socket is destroyed before it connects.
+3. **Blocks anything that tries to go around it.** A guard intercepts every outbound TCP connection the process opens. Hosts contacted while joining the mixnet (the Nym directory and the entry gateway) are declared clearnet exceptions; any other connection is refused before its DNS lookup and before the TCP handshake, also after an exit is replaced.
 4. **Fails closed.** If no tunnel comes up, tool calls are refused; nothing is sent over clearnet instead.
 5. **Proves it.** The `get_mixnet_status` tool shows the exit IP, every host contacted and its route, and blocked connections. Each session writes a report when the agent disconnects.
 
@@ -26,7 +26,7 @@ An agent that checks balances, reads contracts and sends transactions makes doze
 |---|---|
 | Each outbound flow, mixnet or clearnet | RPC, transaction broadcast and DappBay: mixnet. Nym directory and entry gateway: declared clearnet exceptions. Greenfield: switched off (see limits). MCP client to server: local stdio. |
 | Source IP seen by an echo service | Direct and mixnet IPs differ (the demo machine's own IP is withheld in published reports). |
-| Bypass check | A direct HTTPS request made after start-up is destroyed by the guard: PASS. Run `scripts/bypass-check.ts`. |
+| Bypass check | After start-up, a direct HTTPS request and a direct connection to an IP address are refused before they connect (a local listener sees 0 connections), and again after the exit is replaced: PASS, 5/5. Run `scripts/guard-check.ts`. |
 | Latency, at least three real flows | BSC testnet RPC, BSC mainnet RPC, Chainlink BNB/USD read, DappBay API: direct 10 to 330 ms; mixnet 1 to 15 s for the first request to a host, then about 0.7 to 3.6 s. |
 
 ## Route the whole agent, not only its tools
@@ -45,7 +45,7 @@ bin/claude-over-nym.sh                                     # terminal 2: Claude 
 | Run | Connections from the agent process to anything other than localhost | Result |
 |---|---|---|
 | With the proxies (a session using the BNB tools) | 0 (only 127.0.0.1:8645 and :8646) | PASS |
-| Baseline, no proxies (`AUDIT_BASELINE=1`) | 26 (Anthropic and other hosts, IPv4 and IPv6) | FAIL |
+| Baseline, no proxies (`AUDIT_BASELINE=1`) | 21 TCP connections (Anthropic and other hosts, IPv4 and IPv6; port-0 address-selection probes not counted) | FAIL |
 
 The MCP servers the agent starts are detached from the trace at `execve`; this server is covered by its own bypass guard.
 
@@ -63,6 +63,8 @@ Credentials pass through the local proxy in memory only; headers and bodies are 
 - A VPN company sees both your IP and every request. In the mixnet, packets are mixed and delayed across independent nodes, so no single node knows both who you are and what you asked.
 - Only the agent's server goes through Nym. Nothing to install system-wide, nothing else on the machine is affected.
 - It needs no account and no payment: Nym's SDK connects without credentials.
+- Why not NymVPN? It routes the whole device and has to be installed and run by the user; this routes only the agent's own traffic, inside its process, and fails closed when the mixnet is down.
+- Why not Nym's [anon-rpc-worker](https://github.com/nymtech/anon-rpc-worker)? It is built for browser wallets that adopt the anon-rpc standard and run the worker in a sandboxed harness. Agents run in Node outside a browser, and their traffic is more than RPC: APIs like DappBay, and the model calls.
 
 ## Install
 
@@ -72,8 +74,8 @@ Needs Node.js 22. It is a standard stdio MCP server, so any MCP client can start
 git clone https://github.com/jamesOPJ/bnbchain-mcp-nym
 cd bnbchain-mcp-nym && npm install
 
-# Claude Code
-claude mcp add bnb-nym -- node node_modules/tsx/dist/cli.mjs src/index.ts
+# Claude Code (any directory)
+claude mcp add bnb-nym -- "$PWD/bin/bnb-nym-mcp.sh"
 ```
 
 Claude Desktop / Cursor (`mcpServers`):
@@ -81,16 +83,15 @@ Claude Desktop / Cursor (`mcpServers`):
 ```json
 {
   "bnb-nym": {
-    "command": "node",
-    "args": ["/path/to/bnbchain-mcp-nym/node_modules/tsx/dist/cli.mjs", "/path/to/bnbchain-mcp-nym/src/index.ts"],
-    "env": { "PRIVATE_KEY": "only if you want write tools" }
+    "command": "/path/to/bnbchain-mcp-nym/bin/bnb-nym-mcp.sh",
+    "env": { "PRIVATE_KEY": "only if you want write tools", "BNBMIX_NODE": "path to Node 22, if node on PATH is older" }
   }
 }
 ```
 
 Then ask your agent: "Check the mixnet status, then get the latest BSC block." Tool calls made in the first half minute wait for the tunnel.
 
-To reproduce the report: `node node_modules/tsx/dist/cli.mjs scripts/routing-report.ts` (writes to `reports/`), and `node node_modules/tsx/dist/cli.mjs scripts/bypass-check.ts` (exit code 0 means PASS).
+To reproduce the report: `node node_modules/tsx/dist/cli.mjs scripts/routing-report.ts` (writes to `reports/`), `node node_modules/tsx/dist/cli.mjs scripts/guard-check.ts` (bypass checks, exit code 0 means PASS) and `node scripts/tls-check.mjs` (certificate checks).
 
 ## Tested end to end
 
@@ -101,6 +102,7 @@ A Claude agent connected to this server, over Nym: checked the mixnet status, re
 - The first request to each host takes 7 to 15 seconds; after that about 1 second. Not suited to latency-sensitive trading.
 - Greenfield storage tools are not registered in mixnet mode: the Greenfield SDK uses its own HTTP clients (cross-fetch, cosmjs) that cannot be routed through the mixnet yet, and the guard would cut them.
 - Your wallet address is still public on-chain. This hides who is asking, not what is on the chain.
+- Within one session every request leaves from the same exit, so a provider can still tell that one anonymous client asked about several addresses in that session. It cannot tell who that client is.
 - Connecting to Nym itself is visible: your network can see that you use Nym (the two bootstrap hosts), not what you send.
 - Without the model proxy, only this server's traffic goes through Nym: the agent's own connection to its model provider, other MCP servers and other apps on the machine are not routed. With it, Claude Code's model calls are routed too, but other MCP servers and other apps still are not. Either way the model provider sees the prompts, including the addresses you ask about: Nym hides who is asking, not what is asked. For whole-device routing, use NymVPN.
 - Model calls through the mixnet take 25 to 70 seconds per turn (Claude Code sends large prompts; the response is delivered when complete, not streamed), against a few seconds direct.

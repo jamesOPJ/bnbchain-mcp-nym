@@ -28,7 +28,7 @@
   button:disabled { opacity: .55; cursor: wait; }
   #tryOut { margin-top: 12px; min-height: 24px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
   th { color: var(--muted); font-weight: 600; }
   .wrap { overflow-x: auto; }
   code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
@@ -59,7 +59,7 @@
     <h2>Live: a query through the mixnet</h2>
     <p class="muted">This page talks to a copy of the server running read-only (no wallet). The button sends a real BSC testnet request through Nym.</p>
     <div class="row">
-      <div class="stat"><span>Tunnel</span><b id="tunnelState">…</b></div>
+      <div class="stat"><span>Tunnel</span><b id="tunnelState">…</b><span id="probeNote"></span></div>
       <div class="stat"><span>Exit IP the RPC provider sees</span><b id="exitIp">…</b></div>
       <div class="stat"><span>Direct connections blocked</span><b id="blocked">…</b></div>
     </div>
@@ -83,7 +83,7 @@
     <p>An optional local proxy sends Claude Code's own model calls through the same tunnel and refuses everything else it tries to reach. Run under <code>strace</code>, every connection the agent process made:</p>
     <div class="wrap"><table><thead><tr><th>Run</th><th>Connections to anything but localhost</th><th>Result</th></tr></thead><tbody>
       <tr><td>With the proxies, a session using the BNB tools</td><td>0</td><td class="route-mixnet">PASS</td></tr>
-      <tr><td>Baseline, no proxies</td><td>26</td><td class="route-clearnet-blocked">FAIL</td></tr>
+      <tr><td>Baseline, no proxies</td><td>21</td><td class="route-clearnet-blocked">FAIL</td></tr>
     </tbody></table></div>
     <h3>Is my API key safe going through Nym?</h3>
     <p>TLS runs end to end inside the tunnel, so exits see only the destination host. Plain http is refused. Certificates are verified: through the mixnet, self-signed, expired, wrong-host and untrusted-root test certificates are all refused.</p>
@@ -129,7 +129,9 @@ async function refresh() {
     const r = await fetch("/api/status")
     const s = await r.json()
     if (!r.ok) throw new Error(s.error || r.status)
-    $("tunnelState").textContent = s.tunnel.state === "ready" ? "ready" : "connecting…"
+    $("tunnelState").textContent = s.tunnel.state === "ready" ? "ready" : s.tunnel.state === "reconnecting" ? "switching exit…" : "connecting…"
+    const p = s.tunnel.lastProbe
+    $("probeNote").textContent = p ? `exit checked ${Math.max(0, Math.round((Date.now() - Date.parse(p.at)) / 60000))} min ago: ${p.ok ? "answered in " + (p.ms / 1000).toFixed(1) + " s" : "no answer"}${s.tunnel.reconnects ? ` · exits replaced: ${s.tunnel.reconnects}` : ""}` : ""
     $("exitIp").textContent = s.tunnel.exitIp || "—"
     $("blocked").textContent = s.blockedDirectConnections
     $("flows").innerHTML = s.flows.length ? s.flows.map((f) => `<tr><td>${esc(f.host)}</td><td class="route-${esc(f.route)}">${esc(routeLabel[f.route] || f.route)}</td><td>${f.requests}</td><td>${f.medianMs ?? "—"}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">No requests yet. Press the button.</td></tr>`
@@ -145,7 +147,7 @@ $("tryBtn").addEventListener("click", async () => {
     const r = await fetch("/api/try", { method: "POST" })
     const d = await r.json()
     if (r.status === 429) $("tryOut").textContent = `Someone just ran a query. Try again in ${Math.ceil(d.retryAfterMs / 1000)} s.`
-    else if (!r.ok) $("tryOut").textContent = `Failed: ${d.error}`
+    else if (!r.ok) $("tryOut").textContent = d.error
     else $("tryOut").innerHTML = `BSC testnet block <b>${esc(d.blockNumber)}</b> in <b>${d.ms} ms</b>, sent from Nym exit <b>${esc(d.exitIp)}</b>.`
   } catch (e) {
     $("tryOut").textContent = "Failed: " + e.message

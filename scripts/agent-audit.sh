@@ -19,8 +19,11 @@ strace -f -b execve -qq -e trace=connect -o "$TRACE" "$CLAUDE_BIN" "$@" < /dev/n
   echo "# Agent process audit — $(date -u +%Y-%m-%dT%H:%M:%SZ)${AUDIT_BASELINE:+ (BASELINE: no proxies)}"
   echo "connect() calls made by the Claude Code process (IPv4 and IPv6), grouped by destination:"
   grep -oE 'sin6?_port=htons\([0-9]+\), sin6?_(addr=inet_addr\("[0-9.]+"\)|flowinfo[^,]*, inet_pton\(AF_INET6, "[^"]+")' "$TRACE" | sort | uniq -c || true
-  OTHER=$({ grep -oE 'sin6?_port=htons\([0-9]+\), sin6?_(addr=inet_addr\("[0-9.]+"\)|flowinfo[^,]*, inet_pton\(AF_INET6, "[^"]+")' "$TRACE" || true; } | { grep -vE "inet_addr\(\"127\.0\.0\.(1|53)\"\)|\"::1\"" || true; } | wc -l)
-  echo "Connections to anything other than localhost: ${OTHER}"
+  CONNECTS=$(grep -oE 'sin6?_port=htons\([0-9]+\), sin6?_(addr=inet_addr\("[0-9.]+"\)|flowinfo[^,]*, inet_pton\(AF_INET6, "[^"]+")' "$TRACE" || true)
+  # connect() with port 0 is an address-selection probe (no packet is sent), not a connection.
+  PROBES=$(printf '%s\n' "$CONNECTS" | { grep -c 'htons(0)' || true; })
+  OTHER=$(printf '%s\n' "$CONNECTS" | grep -v 'htons(0)' | { grep -vE "inet_addr\(\"127\.0\.0\.(1|53)\"\)|\"::1\"|^$" || true; } | wc -l)
+  echo "Connections to anything other than localhost: ${OTHER} (address-selection probes with port 0, not counted: ${PROBES})"
   if [ "$OTHER" -eq 0 ]; then echo "Result: PASS, the agent process reached the internet only through the local proxies"; else echo "Result: FAIL"; fi
 } | tee "$OUT"
 rm -f "$TRACE"

@@ -24,10 +24,8 @@ const keepStdoutForMcp = () => {
 // requests made through appFetch wait for the tunnel and are refused if it never does.
 export const startMixnet = () => {
   keepStdoutForMcp()
-  startBootstrapWatch()
   active = true
-  const ready = startTunnelInBackground()
-  ready.then(armBypassGuard, armBypassGuard)
+  const ready = startTunnelInBackground({ beforeConnect: startBootstrapWatch, afterConnect: armBypassGuard })
   // The MCP client ends a stdio session by closing stdin; that is when the report is written.
   process.stdin.on("end", () => logger.info(`routing report: ${writeSessionReport()}`))
   logger.info("outbound HTTP goes through the Nym mixnet only; direct sockets are blocked once the tunnel is up")

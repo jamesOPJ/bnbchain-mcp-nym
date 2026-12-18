@@ -41,8 +41,7 @@ const forward = async (req: IncomingMessage, res: ServerResponse) => {
 }
 
 export const startModelProxy = () => {
-  startBootstrapWatch()
-  startTunnelInBackground().then(armBypassGuard, armBypassGuard)
+  startTunnelInBackground({ beforeConnect: startBootstrapWatch, afterConnect: armBypassGuard })
   createServer((req, res) => {
     forward(req, res).catch((error) => {
       // Fail closed: the request is refused, never retried over clearnet.

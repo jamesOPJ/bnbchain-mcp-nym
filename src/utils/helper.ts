@@ -47,6 +47,8 @@ export const mcpToolRes = {
   // Unified error handling
   error: (error: unknown, operation: string) => {
     return {
+      // MCP clients rely on isError to tell a failed tool call from a result.
+      isError: true,
       content: [
         {
           type: "text" as const,

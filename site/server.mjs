@@ -22,7 +22,8 @@ const connect = async () => {
     command: process.execPath,
     args: [join(repo, "node_modules/tsx/dist/cli.mjs"), join(repo, "src/index.ts")],
     cwd: repo,
-    env: { PATH: process.env.PATH, LOG_LEVEL: "INFO" },
+    // The demo probes its exit every 2 minutes so a dying exit is replaced before a visitor finds it.
+    env: { PATH: process.env.PATH, LOG_LEVEL: "INFO", BNBMIX_HEALTH_INTERVAL_MS: "120000" },
     stderr: "pipe"
   })
   transport.stderr?.on("data", (d) => {
@@ -51,7 +52,11 @@ const callJson = async (name, args, timeout = 120_000) => {
   const r = await client.callTool({ name, arguments: args }, undefined, { timeout })
   const text = r.content?.[0]?.text || "{}"
   if (r.isError) throw new Error(text.slice(0, 300))
-  return JSON.parse(text)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(text.slice(0, 300))
+  }
 }
 
 let statusCache = { at: 0, body: null }
@@ -84,13 +89,14 @@ const tryQuery = async () => {
       r = await callJson("get_chain_info", { network: "bsc-testnet" })
       consecutiveFailures = 0
     } catch (error) {
+      statusCache.at = 0
       // A long-running tunnel can lose its exit; start a fresh MCP server (and tunnel) after repeated failures.
       if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && client) {
         log(`${consecutiveFailures} failed queries in a row; restarting the MCP server for a fresh tunnel`)
         consecutiveFailures = 0
         client.close().catch(() => undefined)
       }
-      throw error
+      return { status: 502, body: { error: "The Nym exit did not answer in time. The server is switching to a fresh exit; try again in about a minute.", detail: String(error.message || error).slice(0, 160) } }
     }
     const ms = Math.round(performance.now() - started)
     statusCache.at = 0
@@ -109,7 +115,7 @@ const renderReport = (md) => {
   const flush = () => {
     if (!table.length) return
     const rows = table.filter((r) => !/^\|\s*-/.test(r)).map((r) => r.slice(1, -1).split("|").map((c) => esc(c.trim())))
-    out.push(`<table><thead><tr>${rows[0].map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`)
+    out.push(`<div class="wrap"><table><thead><tr>${rows[0].map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`)
     table = []
   }
   for (const line of md.split("\n")) {
@@ -150,5 +156,23 @@ createServer(async (req, res) => {
     send(res, 503, { error: String(e.message || e).slice(0, 200) })
   }
 }).listen(PORT, "127.0.0.1", () => log(`demo site on http://127.0.0.1:${PORT}`))
+
+// Last line of defence: if the tunnel has not been ready for 4 minutes, start a fresh MCP server.
+let notReadySince = 0
+setInterval(async () => {
+  try {
+    statusCache.at = 0
+    const s = await getStatus()
+    if (s.tunnel.state === "ready") notReadySince = 0
+    else if (!notReadySince) notReadySince = Date.now()
+    else if (Date.now() - notReadySince > 240_000 && client) {
+      log(`tunnel not ready for ${Math.round((Date.now() - notReadySince) / 1000)} s; restarting the MCP server`)
+      notReadySince = 0
+      client.close().catch(() => undefined)
+    }
+  } catch (e) {
+    log("watchdog status failed", e.message)
+  }
+}, 60_000).unref()
 
 ensureClient()

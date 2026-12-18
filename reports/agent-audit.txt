@@ -1,6 +1,6 @@
-# Agent process audit — 2026-12-16T08:13:04Z
+# Agent process audit — 2026-12-18T13:09:08Z
 connect() calls made by the Claude Code process (IPv4 and IPv6), grouped by destination:
       2 sin_port=htons(8645), sin_addr=inet_addr("127.0.0.1")
       3 sin_port=htons(8646), sin_addr=inet_addr("127.0.0.1")
-Connections to anything other than localhost: 0
+Connections to anything other than localhost: 0 (address-selection probes with port 0, not counted: 0)
 Result: PASS, the agent process reached the internet only through the local proxies
