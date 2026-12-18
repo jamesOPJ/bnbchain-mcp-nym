@@ -3,13 +3,14 @@ import { pathToFileURL } from "node:url"
 
 // No exports map in mix-fetch, so its Request/Response converters can be imported directly.
 import { toMixRequest, toResponse } from "@nymproject/mix-fetch/dist/request.js"
+import type { MixFetchResponseInit } from "@nymproject/mix-tunnel"
 
 import logger from "@/utils/logger"
 import { recordFlow } from "./flows"
 
 type TunnelModule = {
   setupMixTunnel: (opts: Record<string, unknown>) => Promise<void>
-  getMixTunnel: () => Promise<{ mixFetch: (url: string, init: unknown) => Promise<unknown> }>
+  getMixTunnel: () => Promise<{ mixFetch: (url: string, init: unknown) => Promise<MixFetchResponseInit> }>
   disconnectMixTunnel: () => Promise<void>
 }
 type Tunnel = Awaited<ReturnType<TunnelModule["getMixTunnel"]>>
