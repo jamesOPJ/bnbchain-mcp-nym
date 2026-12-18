@@ -4,6 +4,8 @@ import { registerConfirm } from "@/confirm/index.js"
 import { registerDappbay } from "@/dappbay/index.js"
 import { registerEVM } from "@/evm/index.js"
 import { registerGnfd } from "@/gnfd/index.js"
+import { isMixnetActive } from "@/mixnet/index.js"
+import { registerMixnetTools } from "@/mixnet/tools.js"
 import Logger from "@/utils/logger.js"
 
 // Create and start the MCP server
@@ -17,9 +19,12 @@ export const startServer = () => {
 
     // Register all resources, tools, and prompts
     registerEVM(server)
-    registerGnfd(server)
+    // Greenfield's SDK sends HTTP through its own client (cross-fetch, cosmjs), not through the
+    // mixnet; the bypass guard would cut it, so its tools are left out rather than half-working.
+    if (!isMixnetActive()) registerGnfd(server)
     registerConfirm(server)
     registerDappbay(server)
+    if (isMixnetActive()) registerMixnetTools(server)
     return server
   } catch (error) {
     Logger.error("Failed to initialize server:", error)

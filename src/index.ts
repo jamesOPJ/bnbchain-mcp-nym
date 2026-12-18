@@ -10,7 +10,7 @@ const args = process.argv.slice(2)
 const sseMode = args.includes("--sse") || args.includes("-s")
 
 async function main() {
-  await startMixnet()
+  startMixnet()
   let server: McpServer | undefined
   if (sseMode) {
     server = await startSSEServer()

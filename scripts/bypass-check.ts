@@ -2,7 +2,7 @@
 // while the same request through the mixnet succeeds. Exit code 0 = PASS.
 import https from "node:https"
 
-import { startMixnet } from "@/mixnet"
+import { appFetch, startMixnet } from "@/mixnet"
 import { getFlows } from "@/mixnet/flows"
 import { getTunnelHosts } from "@/mixnet/guard"
 
@@ -13,9 +13,9 @@ const directGet = (url: string) =>
   })
 
 const main = async () => {
-await startMixnet()
+await startMixnet().catch(() => undefined)
 const direct = await directGet("https://api.ipify.org")
-const viaMixnet = await (await fetch("https://api.ipify.org")).text()
+const viaMixnet = await (await appFetch("https://api.ipify.org")).text()
 const blocked = getFlows().some((f) => f.route === "clearnet-blocked" && f.host === "api.ipify.org")
 console.error(`declared clearnet exceptions (Nym bootstrap): ${getTunnelHosts().join(", ")}`)
 console.error(`direct https.get api.ipify.org -> ${direct}`)

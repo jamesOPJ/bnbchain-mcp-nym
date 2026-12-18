@@ -9,6 +9,8 @@ import {
   createPublicClient,
   createWalletClient
 } from "viem"
+
+import { appFetch, appHttpTimeoutMs } from "@/mixnet"
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
 import { getChain, getRpcUrl } from "../chains.js"
@@ -33,7 +35,7 @@ export function getPublicClient(network = "ethereum"): PublicClient {
 
   const client = createPublicClient({
     chain,
-    transport: http(rpcUrl)
+    transport: http(rpcUrl, { fetchFn: appFetch, timeout: appHttpTimeoutMs() })
   })
 
   // Cache the client
@@ -56,7 +58,7 @@ export function getWalletClient(
   return createWalletClient({
     account,
     chain,
-    transport: http(rpcUrl)
+    transport: http(rpcUrl, { fetchFn: appFetch, timeout: appHttpTimeoutMs() })
   }) as WalletClient<Transport, Chain, PrivateKeyAccount>
 }
 

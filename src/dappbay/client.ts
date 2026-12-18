@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { appFetch, appHttpTimeoutMs } from "@/mixnet"
 
 const DEFAULT_API_BASE = "https://dappbay.bnbchain.org/api/v1"
 const TIMEOUT_MS = 8000
@@ -45,9 +46,10 @@ export async function dappbayGet<T>(
   }
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timeoutMs = appHttpTimeoutMs() ?? TIMEOUT_MS
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(url, {
+    const res = await appFetch(url, {
       headers: {
         Accept: "application/json",
         "User-Agent": USER_AGENT,
@@ -82,7 +84,7 @@ export async function dappbayGet<T>(
     return JSON.parse(text) as T
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(`DappBay API timed out after ${TIMEOUT_MS / 1000}s`)
+      throw new Error(`DappBay API timed out after ${timeoutMs / 1000}s`)
     }
     throw error
   } finally {
