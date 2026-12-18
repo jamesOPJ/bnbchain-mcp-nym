@@ -31,7 +31,7 @@ An agent that checks balances, reads contracts and sends transactions makes doze
 
 ## Route the whole agent, not only its tools
 
-The tools are only half of an agent's traffic; the other half is its own model calls. `scripts/model-proxy.ts` covers that half for Claude Code:
+The tools are only half of an agent's traffic; the other half is its own model calls. `scripts/model-proxy.ts` covers that half for Claude Code (tested). Other command-line agents that let you set their API base URL could point at it with `BNBMIX_MODEL_UPSTREAM` (untested); desktop apps whose model calls cannot be redirected (Cursor, ChatGPT, Claude Desktop) are not covered.
 
 ```bash
 node node_modules/tsx/dist/cli.mjs scripts/model-proxy.ts   # terminal 1: joins the mixnet
@@ -66,7 +66,7 @@ Credentials pass through the local proxy in memory only; headers and bodies are 
 
 ## Install
 
-Needs Node.js 22.
+Needs Node.js 22. It is a standard stdio MCP server, so any MCP client can start it (Claude Code, Claude Desktop, Cursor, Codex CLI, Gemini CLI and others). We tested it with Claude Code.
 
 ```bash
 git clone https://github.com/jamesOPJ/bnbchain-mcp-nym
